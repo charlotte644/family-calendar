@@ -319,7 +319,7 @@
     const mine = [];
     V.days.filter(d => !d.past).forEach(d => {
       const day = d.date === V.today ? 'Today' : d.label.split(' ').slice(0, 1)[0] + ' ' + d.label.split(' ')[1];
-      ['sam', 'nixon'].forEach(k => d[k].filter(c => c.mine).forEach(c => mine.push('<li><strong>' + esc(day) + '</strong>: you have ' + esc(k === 'sam' ? V.child : V.dog) + (c.start ? ', ' + range(c.s, c.e) : '') + (c.overnight ? ' (overnight)' : '') + '</li>')));
+      ['sam', 'nixon'].forEach(k => d[k].filter(c => c.mine).forEach(c => mine.push('<li><strong>' + esc(day) + '</strong>: you have ' + esc(k === 'sam' ? V.child : V.dog) + (c.start ? ', ' + range(c.s, c.e) : '') + (c.overnight ? ' (overnight)' : '') + (c.atOurs ? ' (staying over at ours)' : '') + '</li>')));
       d.plans.filter(p => p.mine).forEach(p => mine.push('<li><strong>' + esc(day) + '</strong>: ' + esc(p.title) + (p.start ? ', ' + range(p.s, p.e) : '') + '</li>'));
       d.plans.filter(p => p.canJoin).forEach(p => mine.push('<li><strong>' + esc(day) + '</strong>: ' + esc(p.title) + ' — everyone’s welcome <button class="small primary" data-join="' + esc(p.id) + '">Join us</button></li>'));
     });
@@ -743,7 +743,7 @@
         acts = c.pattern ? '<button class="link small danger" data-drop="' + kind + '|' + d.date + '|' + esc(c.person) + '|">Can’t this time</button>'
           : '<button class="link small danger" data-drop="' + kind + '|' + d.date + '|' + esc(c.person) + '|' + esc(c.id) + '">Can’t after all</button>';
       }
-      return line(ico, cls, '<strong>' + esc(name) + '</strong> is ' + (c.person === 'other' ? 'at' : 'with') + ' <strong>' + esc(who) + '</strong> <span class="when">· ' + when + (c.overnight ? ', overnight' : '') + (c.pattern ? ', usual day' : '') + '</span>' +
+      return line(ico, cls, '<strong>' + esc(name) + '</strong> is ' + (c.person === 'other' ? 'at' : 'with') + ' <strong>' + esc(who) + '</strong> <span class="when">· ' + when + (c.overnight ? ', overnight' : '') + (c.atOurs ? ', ' + esc(c.mine ? 'you stay' : c.name + ' stays') + ' over at ours' : '') + (c.pattern ? ', usual day' : '') + '</span>' +
         (c.notes ? '<div class="sub">' + esc(c.notes) + '</div>' : ''), acts);
     }).join('');
   }
@@ -1214,7 +1214,7 @@
         '<td><select name="person">' + A.people.map(p => '<option value="' + esc(p.id) + '"' + (r.person === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></td>' +
         '<td><input type="time" name="start" value="' + esc(r.start) + '" step="900"><input type="time" name="end" value="' + esc(r.end) + '" step="900" style="margin-top:4px"></td>' +
         '<td><label class="note" style="margin:0">Starts</label><input type="date" name="from" value="' + esc(r.from || '') + '"><label class="note" style="margin:4px 0 0">Ends</label><input type="date" name="until" value="' + esc(r.until || '') + '">' +
-        '<label class="check" style="margin-top:4px;font-weight:400"><input type="checkbox" name="overnight"' + (r.overnight ? ' checked' : '') + '> Overnight</label></td>' +
+        '<label class="check" style="margin-top:4px;font-weight:400"><input type="checkbox" name="overnight"' + (r.overnight ? ' checked' : '') + '> Overnight</label><label class="check" style="margin-top:2px;font-weight:400"><input type="checkbox" name="atours"' + (r.atOurs ? ' checked' : '') + '> Stays over at ours</label></td>' +
         '<td><button class="small danger" data-delrow="' + i + '" aria-label="Remove">✕</button></td></tr>';
     });
     h += '</table><div class="row" style="margin-top:10px"><button class="small" data-addrow="1">+ Add a day</button><button class="small primary" data-savepattern="1">Save usual week</button></div></div>';
@@ -1251,7 +1251,7 @@
         ADMIN = await api('adminSavePerson', KEY, { id: t.dataset.saveperson, name: g('name').value, email: g('email').value, role: g('role').value, active: g('active').checked });
         renderSettings(); toast('Saved.');
       } else if (t.dataset.savepattern) {
-        const rows = [...document.querySelectorAll('tr[data-pat]')].map(tr => { const g = n => tr.querySelector('[name=' + n + ']').value; return { kind: g('kind'), weekday: +g('weekday'), person: g('person'), start: g('start'), end: g('end'), from: g('from'), until: g('until'), overnight: tr.querySelector('[name=overnight]').checked }; });
+        const rows = [...document.querySelectorAll('tr[data-pat]')].map(tr => { const g = n => tr.querySelector('[name=' + n + ']').value; return { kind: g('kind'), weekday: +g('weekday'), person: g('person'), start: g('start'), end: g('end'), from: g('from'), until: g('until'), overnight: tr.querySelector('[name=overnight]').checked, atOurs: tr.querySelector('[name=atours]').checked }; });
         ADMIN = await api('adminSavePattern', KEY, rows); renderSettings(); toast('Usual week saved.'); V = null; await loadQuiet();
       } else if (t.dataset.saveroutine) {
         const rows = [...document.querySelectorAll('tr[data-rt]')].map(tr => { const g = n => tr.querySelector('[name=' + n + ']').value; return { who: g('who'), weekday: +g('weekday'), start: g('start'), end: g('end'), label: g('label'), rota: g('rota') }; });
