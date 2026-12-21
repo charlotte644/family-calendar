@@ -197,6 +197,9 @@
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .dlgacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   .free-hint { font-size: 0.86rem; color: var(--brand); margin-top: 6px; }
+  .wfnext { background: var(--brand); color: #fff; border-radius: 14px; padding: 10px 14px; margin: 12px 0 8px; } .wfnext span { display: block; font-size: 0.82rem; opacity: 0.85; } .wfnext strong { font-size: 1.1rem; }
+  .wfdays { list-style: none; margin: 0; padding: 0; } .wfdays li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--line); } .wfdays span { text-align: right; color: var(--brand); font-weight: 700; } .wfdays .no, .wfdays .no span { color: var(--muted); font-weight: 400; }
+  .wfsend { background: var(--brand-soft); border-radius: 14px; padding: 12px 14px; margin-top: 12px; }
   .demo { background: #2b2925; color: #fff; padding: 8px 12px; border-radius: 0 0 12px 12px; font-size: 0.85rem; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .demo button { padding: 3px 10px; font-size: 0.8rem; }
   table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
@@ -306,7 +309,7 @@
     // Tom's "Charlotte's Desk" button: the link is scrambled with his own key, so it never sits in this public page as plain text.
     const desk = V.me.role === 'full' ? unscramble('WRJDQkMCTktaDFNGWFoRRAQPA1AfX1BFWRNVHFlXTgdRBUBYW0ERVUxdUhdaFxpFWlsDR15VUhwMVUNcAVoLAlBKXgJSV1ADRw8=') : '';
     let top = '<div class="tools">' + (desk ? '<a class="btn small primary" href="' + esc(desk) + '" target="_blank" rel="noopener">📋 Charlotte’s Desk</a>' : '') + '<button class="small" data-big="1" aria-pressed="' + big + '">' + (big ? 'Smaller text' : 'Bigger text') + '</button>' +
-      (V.me.role !== 'family' ? '<button class="small primary" data-addplan="1">＋ Add a plan</button><button class="small" data-card="sam">🧒 ' + esc(V.child) + '’s card</button><button class="small" data-card="nixon">🐶 ' + esc(V.dog) + '’s card</button>' : '') +
+      (V.me.role !== 'family' ? '<button class="small primary" data-addplan="1">＋ Add a plan</button><button class="small" data-whenfree="1">🙋 When am I free?</button><button class="small" data-card="sam">🧒 ' + esc(V.child) + '’s card</button><button class="small" data-card="nixon">🐶 ' + esc(V.dog) + '’s card</button>' : '') +
       (V.me.role === 'full' ? '<button class="small" data-instr="1">ℹ️ Instructions</button>' : '') + '</div>';
     if (V.me.role === 'admin') top += '<div class="tabs"><button data-tab="cal" aria-pressed="' + (TAB === 'cal') + '">Calendar</button><button data-tab="set" aria-pressed="' + (TAB === 'set') + '">People &amp; settings</button></div>';
     $('#top').innerHTML = top;
@@ -326,7 +329,7 @@
     const asked = (V.needs || []).length ? '<p class="asked">You’ve asked us to bring: ' + V.needs.map(n => esc(n.item)).join(', ') + '</p>' : '';
     const later = V.from > addDays(V.today, 6);   // she has jumped ahead to another week
     return '<section class="weekcard"><h2>' + (later ? esc(weekTitle(V.from, V.to)) : 'Your week') + '</h2>' + (mine.length ? '<ul>' + mine.join('') + '</ul>' : '<p>Nothing booked with us ' + (later ? 'that' : 'this') + ' week.</p>') + asked +
-      '<div class="row"><button class="primary" data-addplan="1">＋ Add a plan</button><button data-card="sam">🧒 ' + esc(V.child) + '’s care card</button><button data-card="nixon">🐶 ' + esc(V.dog) + '’s care card</button>' +
+      '<div class="row"><button class="primary" data-addplan="1">＋ Add a plan</button><button data-whenfree="1">🙋 When am I free?</button><button data-card="sam">🧒 ' + esc(V.child) + '’s care card</button><button data-card="nixon">🐶 ' + esc(V.dog) + '’s care card</button>' +
       '<button data-need="1">🛍️ We need more…</button>' + (V.leaveFor ? '<button data-annual="1">🌴 Annual leave</button>' : '') + (V.activities ? '<button data-acts="1">🎒 Eli’s activities</button>' : '') + '<button data-instr="1">ℹ️ Instructions</button></div></section>';
   }
   // Charlotte and Tom: what carers have asked us to bring
@@ -1023,6 +1026,60 @@
       '<div class="dlgacts"><button type="button" data-close>Done</button></div>', async () => '');
   }
 
+  // ---------- "When am I free?": just this person's own times for a week, and a link to send a friend ----------
+  let WF = null;
+  const wfText = d => d.allDay ? 'All day' : d.free.length ? d.free.map(w => w[0] === WF.dayStart ? 'until ' + nice(w[1]) : w[1] === WF.dayEnd ? 'from ' + nice(w[0]) : range(w[0], w[1])).join(', ') : 'Not free';
+  const wfLink = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'free.html#c=' + WF.code;
+  async function whenFreeDialog(from, who) {
+    if (!dlg.open) openDialog('<h3>🙋 When am I free?</h3><p class="loading">Checking…</p><div class="dlgacts"><button type="button" data-close>Close</button></div>', async () => '');
+    else form.querySelectorAll('button:not([data-close])').forEach(b => { b.disabled = true; });
+    try { WF = await api('whenFree', KEY, from || '', who || ''); if (dlg.open) drawFree(); }
+    catch (e) { toast(e.message); dlg.close(); }
+  }
+  function drawFree() {
+    const next = WF.days.find(d => d.free.length), both = WF.who === 'both';
+    const nextText = next ? (next.date === V.today ? 'Today' : next.label) + ', ' + wfText(next).toLowerCase() : 'Nothing free this week';
+    let h = '<h3>🙋 When am I free?</h3>' +
+      (WF.names ? '<div class="filters" style="margin:0 0 6px">' + WF.names.concat(['both']).map(n => '<button type="button" class="small' + (WF.who === n ? ' on' : '') + '" data-wfwho="' + esc(n) + '">' + (n === 'both' ? 'Both of us' : esc(n)) + '</button>').join('') + '</div>' : '') +
+      '<div class="week" style="margin:4px 0 10px"><button type="button" data-wfgo="' + addDays(WF.from, -7) + '" aria-label="Previous week"' + (WF.canBack ? '' : ' disabled') + '>‹</button><strong>' + esc(weekTitle(WF.from, WF.to)) + '</strong><button type="button" data-wfgo="' + addDays(WF.from, 7) + '" aria-label="Next week"' + (WF.canForward ? '' : ' disabled') + '>›</button></div>' +
+      '<label for="wfdate" style="margin-top:0">Or choose a date</label><input type="date" id="wfdate" min="' + V.today + '">' +
+      '<div class="wfnext"><span>' + (both ? 'You’re both next free' : 'Next free') + '</span><strong>' + esc(nextText) + '</strong></div>' +
+      '<ul class="wfdays">' + WF.days.map(d => '<li class="' + (d.free.length ? '' : 'no') + '"><b>' + esc(d.date === V.today ? 'Today' : fmtDay(d.date)) + '</b><span>' + esc(wfText(d)) + '</span></li>').join('') + '</ul>' +
+      (WF.notes.length ? '<div class="banner soft" style="margin:10px 0 0"><strong>Only you can see this</strong><ul style="margin:4px 0 0;padding-left:18px">' + WF.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul></div>' : '');
+    if (!WF.days.some(d => d.free.length)) h += '<p class="sub">Tap › to try the week after.</p>';
+    else if (!WF.code) {
+      let nm = ''; try { nm = localStorage.getItem('famcal_wfname_' + WF.who) || ''; } catch (e) { /* default */ }
+      h += '<label for="wfname">Name your friend will see</label><input type="text" id="wfname" maxlength="40" value="' + esc(nm || WF.name) + '"><button type="button" class="primary" data-wfshare="1" style="margin-top:12px">Send to a friend</button>';
+    } else {
+      const msg = 'Here’s when ' + (both ? 'we’re' : 'I’m') + ' free, ' + weekTitle(WF.from, WF.to) + ': ' + wfLink();
+      h += '<div class="wfsend"><strong>Your link is ready</strong><p class="sub" style="margin:2px 0 8px">It shows “' + esc(WF.sharedName) + '” and these free times, nothing else. It keeps up to date, and stops when the week is over.</p><div class="row">' +
+        (navigator.share ? '<button type="button" class="primary" data-wfsys="1">Share…</button>' : '') +
+        '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(msg) + '">WhatsApp</a><button type="button" data-copy="' + esc(wfLink()) + '">Copy link</button>' +
+        '<a class="btn" target="_blank" rel="noopener" href="' + esc(wfLink()) + '">See what they’ll see</a><button type="button" class="link small danger" data-wfstop="1">Stop this link</button></div></div>';
+    }
+    form.innerHTML = h + '<div class="dlgacts"><button type="button" data-close>Close</button></div>';
+    form.querySelector('[data-close]').onclick = () => dlg.close();
+    form.onsubmit = ev => ev.preventDefault();   // Enter in the name box must not close it
+    form.querySelector('#wfdate').onchange = ev => { if (ev.target.value) whenFreeDialog(ev.target.value, WF.who); };
+  }
+  async function freeClick(t) {
+    const ds = t.dataset;
+    if (ds.wfgo) return whenFreeDialog(ds.wfgo, WF.who);
+    if (ds.wfwho) return whenFreeDialog(WF.from, ds.wfwho);
+    if (ds.wfsys) { try { await navigator.share({ text: 'Here’s when ' + (WF.who === 'both' ? 'we’re' : 'I’m') + ' free, ' + weekTitle(WF.from, WF.to), url: wfLink() }); } catch (e) { /* closed without sending */ } return; }
+    t.disabled = true;
+    try {
+      if (ds.wfstop) { await api('stopFree', KEY, WF.code); WF.code = ''; toast('That link has stopped working.'); }
+      else {
+        const nm = form.querySelector('#wfname').value.trim();
+        const r = await api('shareFree', KEY, WF.from, WF.who, nm); WF.code = r.code; WF.sharedName = r.name;
+        try { localStorage.setItem('famcal_wfname_' + WF.who, r.name); } catch (e) { /* fine */ }
+      }
+      drawFree();
+      if (WF.code) form.querySelector('.wfsend').scrollIntoView({ block: 'end' });
+    } catch (e) { toast(e.message); t.disabled = false; }
+  }
+
   // ---------- clicks ----------
   document.addEventListener('click', async ev => {
     const t = ev.target.closest('button, a'); if (!t) return;
@@ -1041,6 +1098,8 @@
     if (ds.addplan) return addPlanDialog();
     if (ds.instr) return instructionsDialog();
     if (ds.own) return ownDialog((V.days.flatMap(d => d.own || [])).find(o => o.id === ds.own), null);
+    if (ds.whenfree) return whenFreeDialog();
+    if (ds.wfgo || ds.wfwho || ds.wfsys || ds.wfshare || ds.wfstop) return freeClick(t);
     if (ds.annual) return leaveDialog();
     if (ds.acts) return activitiesDialog();
     if (ds.actadd) return activityForm(null);
